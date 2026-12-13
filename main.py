@@ -1,9 +1,13 @@
+
+import os
+from hmac import compare_digest
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Depends, HTTPException
+from fastapi.security import APIKeyHeader
 from pydantic import BaseModel, ConfigDict
 
 CHEMIN_MODELE = Path(__file__).resolve().parent / "models" / "voltcare_v2.joblib"
@@ -32,6 +36,10 @@ class FenetreBorne(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    cle_api = os.environ.get("VOLTCARE_API_KEY")
+    if not cle_api:
+        raise RuntimeError("La variable VOLTCARE_API_KEY doit être définie.")
+    app.state.cle_api = cle_api
     artefact = joblib.load(CHEMIN_MODELE)
     if set(artefact["variables"]) != set(FenetreBorne.model_fields):
         raise ValueError("Le modèle chargé et le schéma de l'API ont des champs différents.")
@@ -48,7 +56,28 @@ class PredictionResponse(BaseModel):
     horizon_minutes: int
     version_modele: str
 
-@app.post("/predict", response_model=PredictionResponse)
+entete_cle_api = APIKeyHeader(name="X-API-Key", auto_error=False)
+
+
+def verifier_cle_api(
+    request: Request,
+    cle_fournie: str | None = Depends(entete_cle_api),
+) -> None:
+    if cle_fournie is None or not compare_digest(
+        cle_fournie.encode("utf-8"),
+        request.app.state.cle_api.encode("utf-8"),
+    ):
+        raise HTTPException(
+            status_code=401,
+            detail="Clé API manquante ou invalide.",
+            headers={"WWW-Authenticate": "APIKey"},
+        )
+
+@app.post(
+    "/predict",
+    response_model=PredictionResponse,
+    dependencies=[Depends(verifier_cle_api)],
+)
 def predict(fenetre: FenetreBorne, request: Request):
     artefact = request.app.state.artefact
     valeurs = {

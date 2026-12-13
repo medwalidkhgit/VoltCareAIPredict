@@ -46,6 +46,28 @@ Le modèle a anticipé **47 pannes sur 60 (78,3 %)** sur **20 simulations inédi
 
 Le test compte **51 fausses alertes sur 88 592 fenêtres négatives (0,058 %)**. Le rappel de **78,3 %** est calculé par panne distincte. Le taux de fausses alertes est calculé par fenêtre. Les résultats portent sur des données simulées, et la détection des pannes d’alimentation reste la principale limite du modèle.
 
-## Intégration prévue
+## API de prédiction
 
-L’endpoint **FastAPI `POST /predict`** est à implémenter. Il chargera le modèle exporté, recevra les 16 variables d’une fenêtre et renverra le score de risque à Salesforce. Le calcul de l’écart de tension au repos devra suivre la même méthode qu’à l’entraînement.
+L’endpoint FastAPI `POST /predict` est implémenté et testé en local.
+Il reçoit les 16 variables calculées d’une fenêtre de télémétrie, dont
+`ecart_tension_repos_v`. Il renvoie `score_risque`, `alerte`, `seuil_alerte`,
+`horizon_minutes` et `version_modele`. L’alerte vaut `true` si le score
+dépasse strictement 70.
+
+Pour lancer l’API, télécharger `voltcare_v2_pondere_tension.joblib` depuis
+Drive et placer une copie sous `models/voltcare_v2.joblib`. Depuis la racine
+du dépôt, exécuter les commandes suivantes.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --reload
+```
+
+La documentation interactive est disponible sur `http://127.0.0.1:8000/docs`.
+
+## Intégration Salesforce
+
+L’appel depuis Salesforce reste à valider. Le flux prévu utilise un
+callout REST JSON depuis Queueable Apex vers une URL HTTPS, avec une
+Named Credential et une clé API. Salesforce stocke le score sur la borne
+et applique la règle de création et d’affectation du Case.
